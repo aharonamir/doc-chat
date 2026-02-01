@@ -1,0 +1,6 @@
+- Follow specs/001-chat-with-docs strictly
+- Do not infer requirements
+- Do not add features
+- One task at a time
+- Prefer explicit, readable code
+- Ask before deviating
