@@ -19,8 +19,9 @@ from core.state_tracker import IngestionState, IngestionStatus
 
 logger = logging.getLogger(__name__)
 
-# Global state tracker
+# Global state tracker and indexer
 state_tracker = IngestionState()
+indexer = FAISSIndexer(dimension=384)  # Global indexer instance
 
 class URLInput(BaseModel):
     url: str
@@ -432,26 +433,27 @@ async def generate_embeddings(input: ChunkResult):
 async def create_index(input: ChunkResult):
     """
     Create FAISS index from chunks.
-    
+
     Args:
         input (ChunkResult): Chunked content
-        
+
     Returns:
         IndexResult: Indexing result
     """
     try:
-        # Create FAISS indexer
+        # Clear the existing index first
+        global indexer
         indexer = FAISSIndexer(dimension=384)  # Using the default dimension for sentence transformers
-        
+
         # Initialize embedding generator
         embedding_generator = EmbeddingGenerator()
-        
+
         # Extract texts from chunks
         texts = [chunk_data["text"] for chunk_data in input.chunks]
-        
+
         # Generate embeddings for all chunks
         embeddings = embedding_generator.generate_embeddings(texts)
-        
+
         # Convert chunks to Chunk objects with embeddings
         chunks = []
         for idx, chunk_data in enumerate(input.chunks):
@@ -463,10 +465,10 @@ async def create_index(input: ChunkResult):
                 embedding=embeddings[idx]  # Add the embedding here
             )
             chunks.append(chunk)
-        
-        # Add chunks to index
+
+        # Add chunks to global index
         indexer.add_chunks(chunks)
-        
+
         # For demonstration purposes, we'll just return the count
         # In a real implementation, we would save the index to disk
         return IndexResult(
@@ -733,28 +735,57 @@ async def ingest_documentation(input: URLInput):
 async def chat_with_documentation(input: ChatRequest):
     """
     Chat with the documentation using the ingested knowledge base.
-    
+
     Args:
         input (ChatRequest): The user's question
-        
+
     Returns:
         ChatResponse: Answer and sources
     """
     try:
-        # In a real implementation, we would:
+        global indexer, state_tracker
+
         # 1. Check if we have an index ready
+        if state_tracker.status != IngestionStatus.READY or indexer.index.ntotal == 0:
+            return ChatResponse(
+                answer="No documentation has been ingested yet. Please run the /ingest endpoint first.",
+                sources=[],
+                success=False,
+                error="No index available"
+            )
+
         # 2. Generate embedding for the question
+        embedding_generator = EmbeddingGenerator()
+        question_embedding = embedding_generator.generate_embedding(input.question)
+
         # 3. Search for relevant chunks
+        search_results = indexer.search(question_embedding, k=5)  # Get top 5 most relevant chunks
+
+        if not search_results:
+            return ChatResponse(
+                answer="I couldn't find information about that in the documentation.",
+                sources=[],
+                success=True
+            )
+
         # 4. Create QA prompt
+        qa_prompt_template = QAPromptTemplate()
+        user_prompt = qa_prompt_template.create_prompt(search_results, input.question)
+        system_prompt = qa_prompt_template.create_system_prompt()
+
         # 5. Get response from LLM
-        
-        # For now, we'll return a mock response
+        llm = LLMFactory.create_llm("mock")  # In production, you could switch to local or API-based LLM
+        answer = llm.generate_response(system_prompt, user_prompt)
+
+        # Extract sources from search results
+        sources = list(set([result["source_url"] for result in search_results if result["source_url"]]))
+
         return ChatResponse(
-            answer="This is a mock response to your question based on the documentation. In a real implementation, this would use the actual knowledge base to provide accurate answers.",
-            sources=["https://example.com/docs/page1", "https://example.com/docs/page2"],
+            answer=answer,
+            sources=sources,
             success=True
         )
-        
+
     except Exception as e:
         logger.error(f"Chat failed: {str(e)}")
         return ChatResponse(
