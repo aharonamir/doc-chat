@@ -1,6 +1,7 @@
 import re
 from typing import List, Tuple, Dict
 from dataclasses import dataclass
+import numpy as np
 
 @dataclass
 class Chunk:
@@ -9,6 +10,7 @@ class Chunk:
     source_url: str
     heading: str
     token_count: int
+    embedding: np.ndarray = None
 
 class Chunker:
     def __init__(self, max_tokens: int = 512):

@@ -1,8 +1,10 @@
 from fastapi import FastAPI, HTTPException, status, Request
-from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 from typing import Optional, List
 import logging
+import os
 import traceback
 
 from utils.url_utils import is_valid_url, get_domain, is_same_domain, normalize_url
@@ -93,6 +95,11 @@ class IngestionStateResponse(BaseModel):
 # Initialize FastAPI app
 app = FastAPI(title="Chat With Docs", version="0.1.0")
 
+# Mount the frontend directory to serve static files
+frontend_path = os.path.join(os.path.dirname(__file__), "..", "frontend")
+if os.path.exists(frontend_path):
+    app.mount("/static", StaticFiles(directory=frontend_path), name="static")
+
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -122,9 +129,46 @@ async def http_exception_handler(request: Request, exc: HTTPException):
         }
     )
 
-@app.get("/")
+@app.get("/", response_class=HTMLResponse)
 async def root():
-    return {"message": "Chat With Docs API is running"}
+    """Serve the frontend HTML file."""
+    try:
+        # Try to serve the frontend index.html
+        frontend_path = os.path.join(os.path.dirname(__file__), "..", "frontend", "index.html")
+        if os.path.exists(frontend_path):
+            with open(frontend_path, "r") as f:
+                content = f.read()
+                # Modify the HTML to use proper static paths
+                content = content.replace('/frontend/', '/static/')
+                return content
+        else:
+            # Fallback to simple HTML response
+            return """
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Chat With Docs</title>
+            </head>
+            <body>
+                <h1>Chat With Docs API is running</h1>
+                <p>Frontend not available</p>
+            </body>
+            </html>
+            """
+    except Exception as e:
+        logger.error(f"Error serving frontend: {e}")
+        return """
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Chat With Docs</title>
+        </head>
+        <body>
+            <h1>Chat With Docs API is running</h1>
+            <p>Frontend not available</p>
+        </body>
+        </html>
+        """
 
 @app.get("/health")
 async def health_check():
@@ -399,14 +443,24 @@ async def create_index(input: ChunkResult):
         # Create FAISS indexer
         indexer = FAISSIndexer(dimension=384)  # Using the default dimension for sentence transformers
         
+        # Initialize embedding generator
+        embedding_generator = EmbeddingGenerator()
+        
+        # Extract texts from chunks
+        texts = [chunk_data["text"] for chunk_data in input.chunks]
+        
+        # Generate embeddings for all chunks
+        embeddings = embedding_generator.generate_embeddings(texts)
+        
         # Convert chunks to Chunk objects with embeddings
         chunks = []
-        for chunk_data in input.chunks:
+        for idx, chunk_data in enumerate(input.chunks):
             chunk = Chunk(
                 text=chunk_data["text"],
                 source_url=chunk_data["source_url"],
                 heading=chunk_data["heading"],
-                token_count=chunk_data["token_count"]
+                token_count=chunk_data["token_count"],
+                embedding=embeddings[idx]  # Add the embedding here
             )
             chunks.append(chunk)
         
@@ -729,6 +783,3 @@ async def get_ingestion_state():
         indexed_count=state_tracker.indexed_count,
         urls_crawled=state_tracker.urls_crawled
     )
-
-# Task 15: Add error handling and user-facing messages
-# Error handling is already implemented above with custom exception handlers

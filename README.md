@@ -51,6 +51,7 @@ cd doc-chat
 ```bash
 cd backend
 pip install -r requirements.txt
+(if in uv: uv pip install -r requirements.txt)
 ```
 
 ## Running the Application

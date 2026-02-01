@@ -307,19 +307,26 @@
             chatMessages.scrollTop = chatMessages.scrollHeight;
             
             try {
-                // In a real implementation, we would call the /chat endpoint
-                // For now, we'll simulate a response
-                setTimeout(() => {
-                    // Remove loading message
-                    chatMessages.removeChild(loadingMessage);
-                    
+                // Call the /chat API endpoint
+                const response = await fetch('/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ question: question })
+                });
+                
+                const result = await response.json();
+                
+                // Remove loading message
+                chatMessages.removeChild(loadingMessage);
+                
+                if (result.success) {
                     // Add bot response
-                    addMessage(
-                        "This is a simulated response to your question based on the documentation. In a real implementation, this would use the actual knowledge base to provide accurate answers.",
-                        false,
-                        ["https://example.com/docs/page1", "https://example.com/docs/page2"]
-                    );
-                }, 1000);
+                    addMessage(result.answer, false, result.sources);
+                } else {
+                    addMessage('Error getting response: ' + (result.error || 'Unknown error'), false);
+                }
             } catch (error) {
                 // Remove loading message
                 chatMessages.removeChild(loadingMessage);
