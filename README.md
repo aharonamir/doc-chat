@@ -133,6 +133,39 @@ The application uses default settings for:
 
 MIT License
 
+## Environment Variables
+
+To use the API-based LLM functionality, you need to set the following environment variables:
+
+### Required Variables
+
+- `OPENAI_API_KEY` or `LLM_API_KEY`: Your API key for the LLM service (e.g., OpenAI API key)
+
+### Optional Variables
+
+- `OPENAI_BASE_URL` or `LLM_BASE_URL`: Base URL for the LLM API (defaults to `https://api.openai.com/v1`)
+- `LLM_MODEL_NAME`: Model name for the LLM (defaults to `gpt-3.5-turbo`)
+- `UVICORN_HOST`: Host for the uvicorn server (defaults to `127.0.0.1`)
+- `UVICORN_PORT`: Port for the uvicorn server (defaults to `8000`)
+
+### Example
+
+```bash
+export OPENAI_API_KEY="your-api-key-here"
+export OPENAI_BASE_URL="https://api.openai.com/v1"  # Optional, defaults to this
+export LLM_MODEL_NAME="gpt-3.5-turbo"  # Optional, defaults to this
+```
+
+Or create a `.env` file (automatically loaded by the application):
+
+```env
+OPENAI_API_KEY=your-api-key-here
+OPENAI_BASE_URL=https://api.openai.com/v1
+LLM_MODEL_NAME=gpt-3.5-turbo
+```
+
+The application uses the `python-dotenv` library to automatically load environment variables from a `.env` file located in the project root directory.
+
 ## Contributing
 
 Contributions are welcome! Please submit a pull request with your changes.

@@ -7,6 +7,10 @@ import logging
 import os
 import traceback
 
+# Load environment variables from .env file
+from dotenv import load_dotenv
+load_dotenv()
+
 from utils.url_utils import is_valid_url, get_domain, is_same_domain, normalize_url
 from core.crawler import Crawler
 from core.parser import clean_html, extract_headings_and_text
@@ -774,7 +778,17 @@ async def chat_with_documentation(input: ChatRequest):
         system_prompt = qa_prompt_template.create_system_prompt()
 
         # 5. Get response from LLM
-        llm = LLMFactory.create_llm("mock")  # In production, you could switch to local or API-based LLM
+        import os
+        api_key = os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY")
+        base_url = os.getenv("OPENAI_BASE_URL") or os.getenv("LLM_BASE_URL", "https://api.openai.com/v1")
+        model_name = os.getenv("LLM_MODEL_NAME", "gpt-3.5-turbo")  # Default to gpt-3.5-turbo
+
+        if api_key:
+            llm = LLMFactory.create_llm("api", api_key=api_key, base_url=base_url, model_name=model_name)
+        else:
+            # Fallback to mock if no API key is provided
+            llm = LLMFactory.create_llm("mock")
+
         answer = llm.generate_response(system_prompt, user_prompt)
 
         # Extract sources from search results
